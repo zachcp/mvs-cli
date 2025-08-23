@@ -2,6 +2,10 @@ import { exists } from "@std/fs";
 import { join } from "@std/path";
 import { StoryContainer } from "@zachcp/molviewstory-types";
 import { buildStory } from "./build.ts";
+import {
+  generateMVSJViewerHtml,
+  generateMVSXViewerHtml,
+} from "../templates/mvs-viewer-template.ts";
 
 import { parse as parseYaml } from "@std/yaml";
 import { walk } from "@std/fs";
@@ -198,6 +202,9 @@ export async function watchStory(
 ): Promise<{ cleanup: () => Promise<void> }> {
   const port = options.port || 8080;
 
+  // Check if we should use direct MVS serving (redirecting to mol-view-stories)
+  const useDirectServing = Deno.env.get("MVS_DIRECT_SERVE") === "true";
+
   // Validate port
   if (port < 1 || port > 65535) {
     throw new Error("Port must be between 1 and 65535");
@@ -205,6 +212,9 @@ export async function watchStory(
 
   console.error(`Starting watch server for: ${folderPath}`);
   console.error(`Server will be available at: http://localhost:${port}`);
+  console.error(
+    `Serving mode: ${useDirectServing ? "Direct (redirect to mol-view-stories)" : "Local (embedded viewer)"}`,
+  );
 
   // Validate folder exists and is a directory
   try {
@@ -313,57 +323,33 @@ export async function watchStory(
 
   const unpackMVSX = createUnpackMVSX(tempDir, denoUtils);
 
-  // Pure function to generate HTML for MVSX viewer
-  function generateMVSXViewerHtml(title: string): string {
+  // Function to generate redirect HTML for direct MVS serving
+  function generateDirectViewerHtml(title: string, hasAssets: boolean): string {
+    const fileUrl = hasAssets
+      ? `http://localhost:${port}/story.mvsx`
+      : `http://localhost:${port}/story.mvsj`;
+
+    const viewerUrl = hasAssets
+      ? `https://molstar.org/mol-view-stories/?mvsx-url=${encodeURIComponent(fileUrl)}`
+      : `https://molstar.org/mol-view-stories/?mvsj-url=${encodeURIComponent(fileUrl)}`;
+
     return `<!DOCTYPE html>
-<html lang="en">
+<html>
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>${title}</title>
-    <link rel="icon" href="data:,">
-    <link rel="stylesheet" type="text/css" href="https://unpkg.com/molstar@latest/build/viewer/molstar.css" crossorigin="anonymous" />
-    <style>
-        body { margin: 0; font-family: sans-serif; }
-        #app { width: 100vw; height: 100vh; }
-        .loading { display: flex; align-items: center; justify-content: center; height: 100vh; }
-    </style>
+    <meta http-equiv="refresh" content="0; url=${viewerUrl}">
 </head>
 <body>
-    <div id="app">
-        <div class="loading">Loading MolViewSpec story...</div>
-    </div>
-    <script src="https://unpkg.com/molstar@latest/build/viewer/molstar.js" crossorigin="anonymous"></script>
-    <script>
-        molstar.Viewer.create('app', {
-            layoutIsExpanded: false,
-            layoutShowControls: true,
-            layoutShowRemoteState: false,
-            layoutShowSequence: true,
-            layoutShowLog: false,
-            layoutShowLeftPanel: true,
-        }).then(function(viewer) {
-            console.log('Viewer created, available methods:', Object.getOwnPropertyNames(viewer));
-            // Load the MVS story from URL - try the correct method
-            return viewer.loadMvsFromUrl('/index.mvsj')
-                .then(() => {
-                    console.log('✅ Story loaded successfully');
-                })
-                .catch(function(loadError) {
-                    console.error('❌ Error loading MVS:', loadError);
-                    console.error('Error details:', loadError.stack || loadError);
-                    throw loadError;
-                });
-        }).catch(function(error) {
-            console.error('❌ Error loading story:', error);
-            console.error('Full error:', error.stack || error);
-            document.getElementById('app').innerHTML =
-                '<div class="loading" style="color: red;">Error: ' + error.message + '<br><small>' +
-                (error.stack ? error.stack.split('\n')[0] : 'No stack trace') + '</small></div>';
-        });
-    </script>
+    <h1>Loading ${title}...</h1>
+    <p>Redirecting to MVS Stories viewer...</p>
+    <p>If not redirected automatically, <a href="${viewerUrl}">click here</a>.</p>
 </body>
 </html>`;
+  }
+
+  // Pure function to generate HTML for MVSX viewer (fallback)
+  function generateMVSXViewerHtml(title: string): string {
+    return generateMVSJViewerHtml({ title });
   }
 
   // Function to rebuild the story and generate HTML
@@ -380,47 +366,66 @@ export async function watchStory(
       // Create StoryContainer with the parsed story
       const storyContainer = new StoryContainer(story);
 
-      // Generate MVSX data
-      const mvsxData = await storyContainer.generate();
+      // Generate MVSX data or JSON
+      const mvsData = await storyContainer.generate();
 
-      if (!(mvsxData instanceof Uint8Array)) {
-        throw new Error(
-          "Expected MVSX format (Uint8Array) but got JSON. Assets are required for watch mode.",
+      if (mvsData instanceof Uint8Array) {
+        // MVSX format (has assets) - unpack the zip file
+        console.error("📦 Processing MVSX format (with assets)");
+
+        // Unpack MVSX to temp directory (only once, or if assets changed)
+        if (!assetsUnpacked) {
+          await unpackMVSX(mvsData);
+          assetsUnpacked = true;
+        } else {
+          // Only update the JSON file for fast reload
+          const tempMvsxPath = join(tempDir, "temp.mvsx");
+          await denoUtils.writeFile(tempMvsxPath, mvsData);
+
+          const success = await denoUtils.runUnzip([
+            "-o",
+            tempMvsxPath,
+            "index.mvsj",
+            "-d",
+            tempDir,
+          ]);
+
+          if (!success) {
+            throw new Error("Failed to update JSON file");
+          }
+
+          await denoUtils.remove(tempMvsxPath);
+          console.error("📝 Updated index.mvsj");
+        }
+      } else {
+        // JSON format (no assets) - write JSON directly
+        console.error("📄 Processing JSON format (no assets)");
+
+        const indexPath = join(tempDir, "index.mvsj");
+        const jsonContent = JSON.stringify(mvsData, null, 2);
+        await Deno.writeTextFile(indexPath, jsonContent);
+        console.error("📝 Created index.mvsj from JSON");
+
+        assetsUnpacked = true; // Mark as processed
+      }
+
+      // Generate HTML - either direct redirect or local viewer
+      if (useDirectServing) {
+        currentHtml = generateDirectViewerHtml(
+          story.metadata?.title || "MVS Story",
+          mvsData instanceof Uint8Array,
+        );
+        console.error(
+          `🔗 Using direct serving mode - will redirect to mol-view-stories`,
+        );
+      } else {
+        currentHtml = generateMVSXViewerHtml(
+          story.metadata?.title || "MVS Story",
+        );
+        console.error(
+          `🖥️ Using local viewer mode - serving with embedded templates`,
         );
       }
-
-      // Unpack MVSX to temp directory (only once, or if assets changed)
-      if (!assetsUnpacked) {
-        await unpackMVSX(mvsxData);
-        assetsUnpacked = true;
-      } else {
-        // Only update the JSON file for fast reload
-        const tempMvsxPath = join(tempDir, "temp.mvsx");
-        await denoUtils.writeFile(tempMvsxPath, mvsxData);
-
-        const success = await denoUtils.runUnzip([
-          "-o",
-          tempMvsxPath,
-          "index.mvsj",
-          "-d",
-          tempDir,
-        ]);
-
-        if (!success) {
-          throw new Error("Failed to update JSON file");
-        }
-
-        await denoUtils.remove(tempMvsxPath);
-        console.error("📝 Updated index.mvsj");
-      }
-
-      // Read the unpacked MVSJ and generate HTML that loads it locally
-      const indexPath = join(tempDir, "index.mvsj");
-      const mvsj = await denoUtils.readTextFile(indexPath);
-
-      currentHtml = generateMVSXViewerHtml(
-        story.metadata?.title || "MVS Story",
-      );
 
       console.error("✅ Story rebuilt successfully");
     } catch (error) {
@@ -499,6 +504,77 @@ export async function watchStory(
           "access-control-allow-origin": "*",
         },
       });
+    }
+
+    // Handle direct MVS file serving for direct mode
+    if (useDirectServing) {
+      if (url.pathname === "/story.mvsx") {
+        // Rebuild story to get latest MVSX data
+        const story = await parseStoryFolder(folderPath);
+        const storyContainer = new StoryContainer(story);
+        const mvsData = await storyContainer.generate();
+
+        if (mvsData instanceof Uint8Array) {
+          return new Response(mvsData, {
+            headers: {
+              "content-type": "application/zip",
+              "content-disposition": 'attachment; filename="story.mvsx"',
+              "access-control-allow-origin": "*",
+            },
+          });
+        } else {
+          return new Response("MVSX not available for this story", {
+            status: 404,
+          });
+        }
+      }
+
+      if (url.pathname === "/story.mvsj") {
+        // Rebuild story to get latest MVSJ data
+        const story = await parseStoryFolder(folderPath);
+        const storyContainer = new StoryContainer(story);
+        const mvsData = await storyContainer.generate();
+
+        if (!(mvsData instanceof Uint8Array)) {
+          return new Response(JSON.stringify(mvsData, null, 2), {
+            headers: {
+              "content-type": "application/json",
+              "access-control-allow-origin": "*",
+            },
+          });
+        } else {
+          return new Response(
+            "MVSJ not available - story has assets, use MVSX",
+            { status: 404 },
+          );
+        }
+      }
+
+      if (url.pathname === "/info") {
+        // Provide story info
+        const story = await parseStoryFolder(folderPath);
+        const storyContainer = new StoryContainer(story);
+        const mvsData = await storyContainer.generate();
+
+        const info = {
+          title: story.metadata?.title || "Untitled",
+          scenes: story.scenes.length,
+          assets: story.assets.length,
+          hasAssets: mvsData instanceof Uint8Array,
+          format: mvsData instanceof Uint8Array ? "mvsx" : "mvsj",
+          size:
+            mvsData instanceof Uint8Array
+              ? mvsData.length
+              : JSON.stringify(mvsData).length,
+        };
+
+        return new Response(JSON.stringify(info, null, 2), {
+          headers: {
+            "content-type": "application/json",
+            "access-control-allow-origin": "*",
+          },
+        });
+      }
     }
 
     // Serve files from temp directory (MVSX unpacked files)

@@ -17,8 +17,8 @@ USAGE:
 COMMANDS:
   create <story-name>              Create a new story folder structure with 2 scenes
   build <folder-path> [options]    Build StoryContainer from folder structure
-  watch <folder-path> [options]    Watch folder and serve HTML with live reload
-  serve template [options]         Create temporary template and serve it with live reload
+  watch <folder-path> [options]    Watch folder and serve story with live reload
+  watch template [options]         Create temporary template and serve it with live reload
 
 OPTIONS:
   -h, --help                       Show this help message
@@ -26,14 +26,22 @@ OPTIONS:
   -o, --output <file>              Output file (build command only, defaults to stdout)
   -p, --port <number>              Port for watch server (defaults to 8080)
 
+ENVIRONMENT VARIABLES:
+  MVS_DIRECT_SERVE=true            Use direct serving mode (redirect to mol-view-stories)
+
+SERVING MODES:
+  Local Mode (default)             Serves story using embedded MVS Stories viewer
+  Direct Mode                      Serves MVS files and redirects to mol-view-stories online
+
 EXAMPLES:
   mvs create my-protein-story      Creates folder structure for "my-protein-story"
   mvs build ./my-story             Output StoryContainer JSON to stdout
   mvs build ./my-story -o story.json   Save StoryContainer to story.json
-  mvs watch ./my-story             Watch and serve story on http://localhost:8080
-  mvs watch ./my-story -p 3000     Watch and serve story on http://localhost:3000
-  mvs serve template               Create temp template and serve on http://localhost:8080
-  mvs serve template -p 3000       Create temp template and serve on http://localhost:3000
+  mvs watch ./my-story             Watch and serve story locally on http://localhost:8080
+  mvs watch ./my-story -p 3000     Watch and serve story locally on http://localhost:3000
+  MVS_DIRECT_SERVE=true mvs watch ./my-story  Direct serve with redirect to mol-view-stories
+  mvs watch template               Create temp template and serve on http://localhost:8080
+  mvs watch template -p 3000       Create temp template and serve on http://localhost:3000
 
 For more information, visit: https://github.com/zachcp/mvs-cli
 `);
@@ -102,32 +110,10 @@ async function main() {
       case "watch": {
         if (commandArgs.length !== 1) {
           console.error(
-            "Error: 'watch' command requires exactly one argument: <folder-path>",
+            "Error: 'watch' command requires exactly one argument: <folder-path> or 'template'",
           );
           console.error("Usage: mvs watch <folder-path> [--port <number>]");
-          Deno.exit(1);
-        }
-        const folderPath = commandArgs[0] as string;
-        const port = args.port ? parseInt(args.port, 10) : undefined;
-
-        if (port !== undefined && (isNaN(port) || port < 1 || port > 65535)) {
-          console.error("Error: Port must be a number between 1 and 65535");
-          Deno.exit(1);
-        }
-
-        const { cleanup } = await watchStory(folderPath, { port });
-
-        // In production mode, the server runs indefinitely
-        // The cleanup function is available but not called here
-        break;
-      }
-
-      case "serve": {
-        if (commandArgs.length === 0 || commandArgs[0] !== "template") {
-          console.error(
-            "Error: 'serve' command currently only supports 'template' subcommand",
-          );
-          console.error("Usage: mvs serve template [--port <number>]");
+          console.error("       mvs watch template [--port <number>]");
           Deno.exit(1);
         }
 
@@ -138,7 +124,14 @@ async function main() {
           Deno.exit(1);
         }
 
-        const { cleanup } = await serveTemplate({ port });
+        if (commandArgs[0] === "template") {
+          // Watch template mode
+          const { cleanup } = await serveTemplate({ port });
+        } else {
+          // Watch folder mode
+          const folderPath = commandArgs[0] as string;
+          const { cleanup } = await watchStory(folderPath, { port });
+        }
 
         // In production mode, the server runs indefinitely
         // The cleanup function is available but not called here
