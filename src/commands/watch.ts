@@ -200,24 +200,171 @@ export async function watchStory(
 
   // Validate port
   if (port < 1 || port > 65535) {
-    throw new Error("Port must be a number between 1 and 65535");
+    throw new Error("Port must be between 1 and 65535");
   }
 
   console.error(`Starting watch server for: ${folderPath}`);
   console.error(`Server will be available at: http://localhost:${port}`);
 
-  // Validate folder exists
-  if (!(await exists(folderPath))) {
-    throw new Error(`Folder '${folderPath}' does not exist`);
+  // Validate folder exists and is a directory
+  try {
+    const stat = await Deno.stat(folderPath);
+    if (!stat.isDirectory) {
+      throw new Error(`'${folderPath}' is not a directory`);
+    }
+  } catch (error) {
+    if (error instanceof Deno.errors.NotFound) {
+      throw new Error(`Folder '${folderPath}' does not exist`);
+    }
+    throw error;
   }
 
-  const stat = await Deno.stat(folderPath);
-  if (!stat.isDirectory) {
-    throw new Error(`'${folderPath}' is not a directory`);
-  }
+  // Create temporary directory for unpacked MVSX
+  const tempDir = await Deno.makeTempDir({ prefix: "mvs-watch-" });
+  console.error(`📁 Created temp directory: ${tempDir}`);
 
   let currentHtml = "";
   let isBuilding = false;
+  let assetsUnpacked = false;
+
+  // Deno utility functions for file operations
+  const denoUtils = {
+    async writeFile(path: string, data: Uint8Array): Promise<void> {
+      await Deno.writeFile(path, data);
+    },
+    async readTextFile(path: string): Promise<string> {
+      return await Deno.readTextFile(path);
+    },
+    async remove(path: string): Promise<void> {
+      await Deno.remove(path);
+    },
+    async runUnzip(args: string[]): Promise<boolean> {
+      const unzipProcess = new Deno.Command("unzip", {
+        args,
+        stdout: "null",
+        stderr: "null",
+      });
+      const result = await unzipProcess.output();
+      return result.success;
+    },
+  };
+
+  // Pure function to handle MVSX unpacking logic
+  function createUnpackMVSX(tempDir: string, utils: typeof denoUtils) {
+    return async function unpackMVSX(mvsxData: Uint8Array): Promise<void> {
+      // Write MVSX to temp file
+      const tempMvsxPath = join(tempDir, "temp.mvsx");
+      await utils.writeFile(tempMvsxPath, mvsxData);
+
+      try {
+        // Use unzip command to extract MVSX (which is a ZIP file)
+        const success = await utils.runUnzip([
+          "-o",
+          tempMvsxPath,
+          "-d",
+          tempDir,
+        ]);
+
+        if (!success) {
+          throw new Error("Failed to unzip MVSX file");
+        }
+
+        // Remove the temp MVSX file
+        await utils.remove(tempMvsxPath);
+
+        console.error(`📦 Unpacked MVSX to: ${tempDir}`);
+
+        // Flatten assets directory - move all files from assets/ to root level
+        const assetsDir = join(tempDir, "assets");
+        try {
+          if (await exists(assetsDir)) {
+            for await (const entry of Deno.readDir(assetsDir)) {
+              if (entry.isFile) {
+                const sourcePath = join(assetsDir, entry.name);
+                const destPath = join(tempDir, entry.name);
+                await Deno.rename(sourcePath, destPath);
+                console.error(`  📤 Moved ${entry.name} to root level`);
+              }
+            }
+            // Remove empty assets directory
+            await Deno.remove(assetsDir);
+          }
+        } catch (e) {
+          console.error(`  ⚠️ Could not flatten assets: ${e}`);
+        }
+
+        // Debug: List files in temp directory
+        try {
+          for await (const entry of Deno.readDir(tempDir)) {
+            console.error(
+              `  📄 ${entry.name} (${entry.isFile ? "file" : "dir"})`,
+            );
+          }
+        } catch (e) {
+          console.error(`  ⚠️ Could not list temp directory: ${e}`);
+        }
+      } catch (error) {
+        throw new Error(
+          `Failed to unpack MVSX: ${error instanceof Error ? error.message : error}`,
+        );
+      }
+    };
+  }
+
+  const unpackMVSX = createUnpackMVSX(tempDir, denoUtils);
+
+  // Pure function to generate HTML for MVSX viewer
+  function generateMVSXViewerHtml(title: string): string {
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>${title}</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" type="text/css" href="https://unpkg.com/molstar@latest/build/viewer/molstar.css" crossorigin="anonymous" />
+    <style>
+        body { margin: 0; font-family: sans-serif; }
+        #app { width: 100vw; height: 100vh; }
+        .loading { display: flex; align-items: center; justify-content: center; height: 100vh; }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <div class="loading">Loading MolViewSpec story...</div>
+    </div>
+    <script src="https://unpkg.com/molstar@latest/build/viewer/molstar.js" crossorigin="anonymous"></script>
+    <script>
+        molstar.Viewer.create('app', {
+            layoutIsExpanded: false,
+            layoutShowControls: true,
+            layoutShowRemoteState: false,
+            layoutShowSequence: true,
+            layoutShowLog: false,
+            layoutShowLeftPanel: true,
+        }).then(function(viewer) {
+            console.log('Viewer created, available methods:', Object.getOwnPropertyNames(viewer));
+            // Load the MVS story from URL - try the correct method
+            return viewer.loadMvsFromUrl('/index.mvsj')
+                .then(() => {
+                    console.log('✅ Story loaded successfully');
+                })
+                .catch(function(loadError) {
+                    console.error('❌ Error loading MVS:', loadError);
+                    console.error('Error details:', loadError.stack || loadError);
+                    throw loadError;
+                });
+        }).catch(function(error) {
+            console.error('❌ Error loading story:', error);
+            console.error('Full error:', error.stack || error);
+            document.getElementById('app').innerHTML =
+                '<div class="loading" style="color: red;">Error: ' + error.message + '<br><small>' +
+                (error.stack ? error.stack.split('\n')[0] : 'No stack trace') + '</small></div>';
+        });
+    </script>
+</body>
+</html>`;
+  }
 
   // Function to rebuild the story and generate HTML
   async function rebuildStory(): Promise<void> {
@@ -233,17 +380,53 @@ export async function watchStory(
       // Create StoryContainer with the parsed story
       const storyContainer = new StoryContainer(story);
 
-      // Generate HTML using the new method (should auto-detect MVSX format)
-      currentHtml = await storyContainer.generateStoriesHtml({
-        title: story.metadata?.title,
-      });
+      // Generate MVSX data
+      const mvsxData = await storyContainer.generate();
+
+      if (!(mvsxData instanceof Uint8Array)) {
+        throw new Error(
+          "Expected MVSX format (Uint8Array) but got JSON. Assets are required for watch mode.",
+        );
+      }
+
+      // Unpack MVSX to temp directory (only once, or if assets changed)
+      if (!assetsUnpacked) {
+        await unpackMVSX(mvsxData);
+        assetsUnpacked = true;
+      } else {
+        // Only update the JSON file for fast reload
+        const tempMvsxPath = join(tempDir, "temp.mvsx");
+        await denoUtils.writeFile(tempMvsxPath, mvsxData);
+
+        const success = await denoUtils.runUnzip([
+          "-o",
+          tempMvsxPath,
+          "index.mvsj",
+          "-d",
+          tempDir,
+        ]);
+
+        if (!success) {
+          throw new Error("Failed to update JSON file");
+        }
+
+        await denoUtils.remove(tempMvsxPath);
+        console.error("📝 Updated index.mvsj");
+      }
+
+      // Read the unpacked MVSJ and generate HTML that loads it locally
+      const indexPath = join(tempDir, "index.mvsj");
+      const mvsj = await denoUtils.readTextFile(indexPath);
+
+      currentHtml = generateMVSXViewerHtml(
+        story.metadata?.title || "MVS Story",
+      );
 
       console.error("✅ Story rebuilt successfully");
     } catch (error) {
-      console.error(
-        `❌ Failed to rebuild story: ${error instanceof Error ? error.message : error}`,
+      throw new Error(
+        `Failed to rebuild story: ${error instanceof Error ? error.message : error}`,
       );
-      // Keep the current HTML on error
     } finally {
       isBuilding = false;
     }
@@ -292,7 +475,7 @@ export async function watchStory(
     }
   })();
 
-  // HTTP Server
+  // HTTP Server - serves from temp directory
   const server = Deno.serve({ port }, async (req: Request) => {
     const url = new URL(req.url);
 
@@ -313,59 +496,27 @@ export async function watchStory(
         headers: {
           "content-type": "text/html; charset=utf-8",
           "cache-control": "no-cache, no-store, must-revalidate",
+          "access-control-allow-origin": "*",
         },
       });
     }
 
-    // Serve assets from the assets folder
-    if (url.pathname.startsWith("/assets/")) {
-      const assetPath = join(folderPath, url.pathname.substring(1)); // Remove leading slash
-
-      try {
-        if (await exists(assetPath)) {
-          const stat = await Deno.stat(assetPath);
-          if (stat.isFile) {
-            const content = await Deno.readFile(assetPath);
-
-            // Determine content type based on file extension
-            const ext = extname(assetPath).toLowerCase();
-            let contentType = "application/octet-stream";
-            if (ext === ".pdb") contentType = "text/plain";
-            else if (ext === ".mol2") contentType = "text/plain";
-            else if (ext === ".sdf") contentType = "text/plain";
-            else if (ext === ".cif") contentType = "text/plain";
-            else if (ext === ".bcif") contentType = "application/octet-stream";
-
-            return new Response(content, {
-              headers: {
-                "content-type": contentType,
-                "cache-control": "no-cache, no-store, must-revalidate",
-                "access-control-allow-origin": "*",
-                "access-control-allow-methods": "GET, OPTIONS",
-                "access-control-allow-headers": "Content-Type",
-              },
-            });
-          }
-        }
-      } catch (error) {
-        console.error(`Error serving asset ${assetPath}:`, error);
-      }
-    }
-
-    // Serve assets from root path (for assets like /1fab.pdb)
+    // Serve files from temp directory (MVSX unpacked files)
     if (url.pathname !== "/" && !url.pathname.includes("..")) {
-      const assetPath = join(folderPath, "assets", url.pathname.substring(1)); // Remove leading slash and look in assets folder
+      const fileName = url.pathname.substring(1); // Remove leading slash
+      const filePath = join(tempDir, fileName);
 
       try {
-        if (await exists(assetPath)) {
-          const stat = await Deno.stat(assetPath);
+        if (await exists(filePath)) {
+          const stat = await Deno.stat(filePath);
           if (stat.isFile) {
-            const content = await Deno.readFile(assetPath);
+            const content = await Deno.readFile(filePath);
 
             // Determine content type based on file extension
-            const ext = extname(assetPath).toLowerCase();
+            const ext = extname(filePath).toLowerCase();
             let contentType = "application/octet-stream";
-            if (ext === ".pdb") contentType = "text/plain";
+            if (ext === ".mvsj") contentType = "application/json";
+            else if (ext === ".pdb") contentType = "text/plain";
             else if (ext === ".mol2") contentType = "text/plain";
             else if (ext === ".sdf") contentType = "text/plain";
             else if (ext === ".cif") contentType = "text/plain";
@@ -383,7 +534,18 @@ export async function watchStory(
           }
         }
       } catch (error) {
-        console.error(`Error serving root asset ${assetPath}:`, error);
+        console.error(`Error serving file ${filePath}:`, error);
+      }
+
+      // Debug: File not found, show what files exist
+      console.error(`❌ File not found: ${filePath}`);
+      try {
+        console.error(`📁 Temp directory contents:`);
+        for await (const entry of Deno.readDir(tempDir)) {
+          console.error(`  📄 ${entry.name}`);
+        }
+      } catch (e) {
+        console.error(`  ⚠️ Could not list temp directory: ${e}`);
       }
     }
 
@@ -410,6 +572,13 @@ export async function watchStory(
     }
     if (rebuildTimeout) {
       clearTimeout(rebuildTimeout);
+    }
+    // Clean up temp directory
+    try {
+      await Deno.remove(tempDir, { recursive: true });
+      console.error(`🗑️ Cleaned up temp directory: ${tempDir}`);
+    } catch (error) {
+      console.error(`Warning: Could not clean up temp directory: ${error}`);
     }
   };
 

@@ -2057,6 +2057,23 @@
       "integrity": "sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A=="
     }
   },
+  "redirects": {
+    "https://esm.sh/fp-ts@^2.5.0/es6/Either?target=denonext": "https://esm.sh/fp-ts@2.16.11/es6/Either?target=denonext",
+    "https://esm.sh/io-ts@^2.2.22?target=denonext": "https://esm.sh/io-ts@2.2.22?target=denonext"
+  },
+  "remote": {
+    "https://esm.sh/@jsr/zachcp__molviewstory-types@0.1.7/denonext/zachcp__molviewstory-types.mjs": "e8079ca92e1e55c4972fa47266523f70895b427fac7793521f001cfbc899ef89",
+    "https://esm.sh/fp-ts@2.16.11/denonext/es6/Either.mjs": "17eda86cff4d3c3fd3f72143d760ead01ebb945cbf0c079a5372b1528084b345",
+    "https://esm.sh/fp-ts@2.16.11/es6/Either?target=denonext": "3cacd3de1c2f67e7dfff5bee12ed8cf90c3ab65f05500f01bc514b9ead249849",
+    "https://esm.sh/io-ts@2.2.22/denonext/io-ts.mjs": "00af6a23053420731915c99166dee116fa5f1b353e4b0a0921328692d160dfc5",
+    "https://esm.sh/io-ts@2.2.22?target=denonext": "a7a597df510bc3a929f9c376ab3eea56fc708e9c1e113ad8cbfbc572db123b0b",
+    "https://esm.sh/jsr/@zachcp/molviewstory-types@0.1.7": "8088cfcaf151e39c5443cc079f04dab2366550a6711735bee11020ae78601591",
+    "https://esm.sh/molstar@5.0.0-dev.8/denonext/lib/extensions/mvs/mvs-data.mjs": "5d2984ff09beaec523fd4e0d14c4299fc0244990fe00e5ac15986af5c79a65db",
+    "https://esm.sh/molstar@5.0.0-dev.8/denonext/lib/mol-data/util.mjs": "76ae90368b26499fe51c829ac83b5080d9146ff10cec13731310ad07d09abc9a",
+    "https://esm.sh/molstar@5.0.0-dev.8/denonext/lib/mol-math/linear-algebra.mjs": "d6c296c7179ea91523c9453d0f81cec10eba12124f442953f72aaaf86ebfc7b4",
+    "https://esm.sh/molstar@5.0.0-dev.8/denonext/lib/mol-math/linear-algebra/3d/vec3.mjs": "9d7742a9914b4b924bdd01531a729ae58623057e7fe55980e49f53465eeada44",
+    "https://esm.sh/molstar@5.0.0-dev.8/denonext/lib/mol-util/zip/zip.mjs": "709072adc31bcabb3027e9a45b58e077278cfb2e4d4f952d8c79eb5e052390b6"
+  },
   "workspace": {
     "dependencies": [
       "jsr:@std/assert@1",
