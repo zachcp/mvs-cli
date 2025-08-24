@@ -33,13 +33,13 @@ Deno.test("watchStory - should validate port range", async () => {
   await assertRejects(
     () => watchStory("examples/simple", { port: -1 }),
     Error,
-    "Port must be a number between 1 and 65535",
+    "Port must be between 1 and 65535",
   );
 
   await assertRejects(
     () => watchStory("examples/simple", { port: 70000 }),
     Error,
-    "Port must be a number between 1 and 65535",
+    "Port must be between 1 and 65535",
   );
 });
 

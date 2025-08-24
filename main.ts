@@ -2,7 +2,7 @@
 
 import { parseArgs } from "@std/cli";
 import { createStory } from "./src/commands/create.ts";
-import { buildStory } from "./src/commands/build.ts";
+import { buildStory, type BuildFormat } from "./src/commands/build.ts";
 import { watchStory } from "./src/commands/watch.ts";
 import { serveTemplate } from "./src/commands/serve.ts";
 
@@ -24,6 +24,7 @@ OPTIONS:
   -h, --help                       Show this help message
   -v, --version                    Show version information
   -o, --output <file>              Output file (build command only, defaults to stdout)
+  -f, --format <format>            Output format: json, mvsx, mvstory (build command only)
   -p, --port <number>              Port for watch server (defaults to 8080)
 
 ENVIRONMENT VARIABLES:
@@ -37,6 +38,9 @@ EXAMPLES:
   mvs create my-protein-story      Creates folder structure for "my-protein-story"
   mvs build ./my-story             Output StoryContainer JSON to stdout
   mvs build ./my-story -o story.json   Save StoryContainer to story.json
+  mvs build ./my-story -f json     Force JSON format output
+  mvs build ./my-story -f mvsx -o story.mvsx   Save as MVSX format
+  mvs build ./my-story -f mvstory -o story.mvstory   Save as MVStory format
   mvs watch ./my-story             Watch and serve story locally on http://localhost:8080
   mvs watch ./my-story -p 3000     Watch and serve story locally on http://localhost:3000
   MVS_DIRECT_SERVE=true mvs watch ./my-story  Direct serve with redirect to mol-view-stories
@@ -54,11 +58,12 @@ function showVersion() {
 async function main() {
   const args = parseArgs(Deno.args, {
     boolean: ["help", "version"],
-    string: ["output", "port"],
+    string: ["output", "port", "format"],
     alias: {
       h: "help",
       v: "version",
       o: "output",
+      f: "format",
       p: "port",
     },
   });
@@ -98,12 +103,24 @@ async function main() {
           console.error(
             "Error: 'build' command requires exactly one argument: <folder-path>",
           );
-          console.error("Usage: mvs build <folder-path> [--output <file>]");
+          console.error(
+            "Usage: mvs build <folder-path> [--output <file>] [--format <format>]",
+          );
           Deno.exit(1);
         }
         const folderPath = commandArgs[0] as string;
         const outputFile = args.output;
-        await buildStory(folderPath, outputFile);
+        const format = args.format as BuildFormat | undefined;
+
+        // Validate format if provided
+        if (format && !["json", "mvsx", "mvstory"].includes(format)) {
+          console.error(
+            `Error: Invalid format '${format}'. Supported formats: json, mvsx, mvstory`,
+          );
+          Deno.exit(1);
+        }
+
+        await buildStory(folderPath, outputFile, format);
         break;
       }
 
