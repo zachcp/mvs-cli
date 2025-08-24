@@ -39,7 +39,9 @@ export async function serveTemplate(
         console.log(`✅ Removed temporary directory: ${tempDir}`);
       } catch (error) {
         console.error(
-          `⚠️  Failed to clean up temporary directory: ${error instanceof Error ? error.message : error}`,
+          `⚠️  Failed to clean up temporary directory: ${
+            error instanceof Error ? error.message : error
+          }`,
         );
       }
     };

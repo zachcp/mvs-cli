@@ -2,7 +2,6 @@
 
 A command-line tool for creating and managing MolViewPack molecular visualization stories. This tool helps you create structured folder hierarchies with YAML configurations for molecular stories and build them into JSON StoryContainer format.
 
-
 ## Installation
 
 ### Method 1: Install from Source (Recommended)
@@ -29,7 +28,6 @@ mvs --version
 mvs --help
 ```
 
-
 ## Features
 
 - 🚀 **Create Story Structure**: Generate complete folder structure with 2 sample scenes
@@ -38,8 +36,6 @@ mvs --help
 - 📝 **YAML Configuration**: Human-readable YAML configs for stories and scenes
 - 📊 **Flexible Output**: Output to stdout or save to file
 - 🎯 **Template System**: Pre-configured templates with sensible defaults
-
-
 
 ## Usage
 
@@ -71,11 +67,13 @@ my-protein-story/
 ### Build StoryContainer
 
 Output StoryContainer JSON to stdout:
+
 ```bash
 mvs build my-protein-story
 ```
 
 Save StoryContainer JSON to file:
+
 ```bash
 mvs build my-protein-story --output story.json
 mvs build my-protein-story -o story.json
@@ -126,7 +124,7 @@ Individual scene settings:
 ```yaml
 name: "Initial View"
 description: "Overview of the molecular structure"
-duration: 5.0  # seconds
+duration: 5.0 # seconds
 
 # Camera configuration
 camera:
@@ -172,6 +170,7 @@ structures:
 ## Supported File Formats
 
 ### Molecular Structures
+
 - **PDB** (`.pdb`) - Protein Data Bank format
 - **MOL2** (`.mol2`) - Tripos MOL2 format
 - **SDF** (`.sdf`) - Structure Data Format
@@ -180,6 +179,7 @@ structures:
 - **CIF** (`.cif`) - Crystallographic Information File
 
 ### Configuration & Output
+
 - **YAML** (`.yaml`, `.yml`) - Input configuration files (story.yaml, config.yaml)
 - **JSON** (`.json`) - Output StoryContainer format
 - **Markdown** (`.md`) - Annotations and documentation
@@ -267,6 +267,7 @@ transition:
 ## Development
 
 ### Requirements
+
 - Deno 1.40+
 
 ### Development Workflow
@@ -319,7 +320,6 @@ MIT License - see LICENSE file for details.
 
 ## Related Projects
 
-- [MolViewPack](https://github.com/molstar/molviewspec) - Molecular visualization framework
 - [Molstar](https://molstar.org/) - Modern web-based molecular viewer
 - [MolViewStory Types](https://jsr.io/@zachcp/molviewstory-types) - TypeScript types for stories
 

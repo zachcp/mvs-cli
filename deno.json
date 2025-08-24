@@ -38,7 +38,7 @@
     "@std/fs": "jsr:@std/fs@1",
     "@std/path": "jsr:@std/path@1",
     "@std/cli": "jsr:@std/cli@^1.0.21",
-    "@zachcp/molviewstory-types": "jsr:@zachcp/molviewstory-types@0.1.7"
+    "@zachcp/molviewstory-types": "jsr:@zachcp/molviewstory-types@0.2.0"
   },
   "compilerOptions": {
     "strict": true

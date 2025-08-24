@@ -1,14 +1,14 @@
 import { ensureDir } from "@std/fs";
 import { join } from "@std/path";
 import {
-  STORY_TEMPLATE,
-  STORY_JS_TEMPLATE,
-  SCENE_YAML_TEMPLATE,
-  SCENE_MD_TEMPLATE,
-  SCENE_JS_TEMPLATE,
+  getDefaultTemplateVars,
   README_TEMPLATE,
   replaceTemplateVars,
-  getDefaultTemplateVars,
+  SCENE_JS_TEMPLATE,
+  SCENE_MD_TEMPLATE,
+  SCENE_YAML_TEMPLATE,
+  STORY_JS_TEMPLATE,
+  STORY_TEMPLATE,
 } from "../templates/story.ts";
 
 export async function createStory(storyName: string): Promise<void> {
