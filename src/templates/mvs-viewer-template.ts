@@ -11,8 +11,8 @@ export interface ViewerTemplateOptions {
  * This is used by the watch command when serving from a directory structure
  */
 export function generateMVSJViewerHtml(options?: ViewerTemplateOptions): string {
-  const title = options?.title ?? 'MVS Story';
-  const version = options?.molstarVersion ?? 'latest';
+  const title = options?.title ?? "MVS Story";
+  const version = options?.molstarVersion ?? "latest";
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -148,8 +148,8 @@ export function generateMVSJViewerHtml(options?: ViewerTemplateOptions): string 
  * This is used when serving a complete MVSX zip file
  */
 export function generateMVSXViewerHtml(options?: ViewerTemplateOptions): string {
-  const title = options?.title ?? 'MVS Story';
-  const version = options?.molstarVersion ?? 'latest';
+  const title = options?.title ?? "MVS Story";
+  const version = options?.molstarVersion ?? "latest";
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -267,11 +267,11 @@ export function generateMVSXViewerHtml(options?: ViewerTemplateOptions): string 
  */
 export function generateInlineStoriesHtml(
   data: any | Uint8Array,
-  options?: ViewerTemplateOptions
+  options?: ViewerTemplateOptions,
 ): string {
-  const title = options?.title ?? 'MVS Story';
-  const version = options?.molstarVersion ?? 'latest';
-  const format = data instanceof Uint8Array ? 'mvsx' : 'mvsj';
+  const title = options?.title ?? "MVS Story";
+  const version = options?.molstarVersion ?? "latest";
+  const format = data instanceof Uint8Array ? "mvsx" : "mvsj";
 
   let state: string;
 

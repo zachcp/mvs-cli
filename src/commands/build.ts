@@ -1,13 +1,13 @@
 import { parse as parseYaml } from "@std/yaml";
 import { exists, walk } from "@std/fs";
-import { join, basename, dirname, extname, relative } from "@std/path";
+import { basename, dirname, extname, join, relative } from "@std/path";
 import {
-  StoryContainer,
-  type Story,
-  type StoryMetadata,
-  type SceneData,
   type CameraData,
   type SceneAsset,
+  type SceneData,
+  type Story,
+  StoryContainer,
+  type StoryMetadata,
 } from "@zachcp/molviewstory-types";
 
 export async function buildStory(

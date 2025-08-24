@@ -300,8 +300,7 @@ export function getDefaultTemplateVars(
     SCENE1_FOCUS: "overall molecular architecture",
     SCENE1_CONTEXT: "Provides foundational understanding of the structure",
     SCENE2_NAME: "Detailed View",
-    SCENE2_DESCRIPTION:
-      "Focused view highlighting specific structural features",
+    SCENE2_DESCRIPTION: "Focused view highlighting specific structural features",
     SCENE2_KEY: "scene2",
     SCENE2_FOCUS: "active site and functional domains",
     SCENE2_CONTEXT: "Explores functional significance of key regions",

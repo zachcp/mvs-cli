@@ -9,7 +9,7 @@ import {
 
 import { parse as parseYaml } from "@std/yaml";
 import { walk } from "@std/fs";
-import { basename, dirname, extname, relative } from "@std/path";
+import { basename, extname, relative } from "@std/path";
 
 // Import the parseStoryFolder function from build.ts
 async function parseStoryFolder(folderPath: string) {
@@ -213,7 +213,11 @@ export async function watchStory(
   console.error(`Starting watch server for: ${folderPath}`);
   console.error(`Server will be available at: http://localhost:${port}`);
   console.error(
-    `Serving mode: ${useDirectServing ? "Direct (redirect to mol-view-stories)" : "Local (embedded viewer)"}`,
+    `Serving mode: ${
+      useDirectServing
+        ? "Direct (redirect to mol-view-stories)"
+        : "Local (embedded viewer)"
+    }`,
   );
 
   // Validate folder exists and is a directory
@@ -639,12 +643,12 @@ export async function watchStory(
     try {
       watcher.close();
     } catch (error) {
-      // Ignore close errors
+      throw new Error(`Failed to close file watcher: ${error}`);
     }
     try {
       await server.shutdown();
     } catch (error) {
-      // Ignore shutdown errors
+      throw new Error(`Failed to shutdown server: ${error}`);
     }
     if (rebuildTimeout) {
       clearTimeout(rebuildTimeout);

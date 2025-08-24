@@ -3,12 +3,12 @@
 
 // Standard library imports
 export { exists } from "@std/fs";
-export { join, basename, dirname, extname, relative } from "@std/path";
+export { basename, dirname, extname, join, relative } from "@std/path";
 export { parse as parseYaml } from "@std/yaml";
 export { walk } from "@std/fs";
 
 // MVS Story types and utilities
-export { StoryContainer, MVSData } from "@zachcp/molviewstory-types";
+export { MVSData, StoryContainer } from "@zachcp/molviewstory-types";
 
 // For browser consumption, we need to export molstar viewer creation
 // This will be bundled separately for browser use
