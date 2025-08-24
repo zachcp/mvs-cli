@@ -2,6 +2,7 @@ import { exists } from "@std/fs";
 import { join } from "@std/path";
 import { StoryContainer } from "@zachcp/molviewstory-types";
 import { buildStory } from "./build.ts";
+import { createStory } from "./create.ts";
 import {
   generateMVSJViewerHtml,
   generateMVSXViewerHtml,
@@ -198,9 +199,12 @@ async function parseAssetsFolder(rootPath: string) {
 
 export async function watchStory(
   folderPath: string,
-  options: { port?: number } = {},
+  options: { port?: number; isTemplate?: boolean } = {},
 ): Promise<{ cleanup: () => Promise<void> }> {
   const port = options.port || 8080;
+  const isTemplate = options.isTemplate || false;
+  let tempDir: string | undefined;
+  let actualFolderPath = folderPath;
 
   // Check if we should use direct MVS serving (redirecting to mol-view-stories)
   const useDirectServing = Deno.env.get("MVS_DIRECT_SERVE") === "true";
@@ -210,7 +214,36 @@ export async function watchStory(
     throw new Error("Port must be between 1 and 65535");
   }
 
-  console.error(`Starting watch server for: ${folderPath}`);
+  // Handle template mode
+  if (isTemplate) {
+    console.error("🚀 Creating temporary template and starting server...");
+    tempDir = await Deno.makeTempDir({ prefix: "mvs-template-" });
+    const tempFolderName = "story";
+
+    try {
+      console.error(`📁 Creating temporary template in: ${tempDir}`);
+      const originalCwd = Deno.cwd();
+      Deno.chdir(tempDir);
+      await createStory(tempFolderName);
+      Deno.chdir(originalCwd);
+
+      actualFolderPath = join(tempDir, tempFolderName);
+      console.error("✅ Template created successfully");
+      console.error("🔄 Starting watch server...");
+    } catch (error) {
+      // Clean up on error
+      try {
+        await Deno.remove(tempDir, { recursive: true });
+      } catch {
+        // Ignore cleanup errors
+      }
+      throw new Error(
+        `Failed to create template: ${error instanceof Error ? error.message : error}`,
+      );
+    }
+  }
+
+  console.error(`Starting watch server for: ${actualFolderPath}`);
   console.error(`Server will be available at: http://localhost:${port}`);
   console.error(
     `Serving mode: ${
@@ -220,22 +253,35 @@ export async function watchStory(
     }`,
   );
 
-  // Validate folder exists and is a directory
-  try {
-    const stat = await Deno.stat(folderPath);
-    if (!stat.isDirectory) {
-      throw new Error(`'${folderPath}' is not a directory`);
+  if (isTemplate) {
+    console.error(`🎉 Template server is running!`);
+    console.error(`📖 View your story at: http://localhost:${port}`);
+    console.error(
+      `🛑 Press Ctrl+C to stop the server and clean up the temporary files`,
+    );
+    console.error(
+      `📂 Temporary directory: ${tempDir} (will be deleted when server stops)`,
+    );
+  }
+
+  // Validate folder exists and is a directory (skip for template mode as we just created it)
+  if (!isTemplate) {
+    try {
+      const stat = await Deno.stat(actualFolderPath);
+      if (!stat.isDirectory) {
+        throw new Error(`'${actualFolderPath}' is not a directory`);
+      }
+    } catch (error) {
+      if (error instanceof Deno.errors.NotFound) {
+        throw new Error(`Folder '${actualFolderPath}' does not exist`);
+      }
+      throw error;
     }
-  } catch (error) {
-    if (error instanceof Deno.errors.NotFound) {
-      throw new Error(`Folder '${folderPath}' does not exist`);
-    }
-    throw error;
   }
 
   // Create temporary directory for unpacked MVSX
-  const tempDir = await Deno.makeTempDir({ prefix: "mvs-watch-" });
-  console.error(`📁 Created temp directory: ${tempDir}`);
+  const watchTempDir = await Deno.makeTempDir({ prefix: "mvs-watch-" });
+  console.error(`📁 Created temp directory: ${watchTempDir}`);
 
   let currentHtml = "";
   let isBuilding = false;
@@ -264,10 +310,10 @@ export async function watchStory(
   };
 
   // Pure function to handle MVSX unpacking logic
-  function createUnpackMVSX(tempDir: string, utils: typeof denoUtils) {
+  function createUnpackMVSX(watchTempDir: string, utils: typeof denoUtils) {
     return async function unpackMVSX(mvsxData: Uint8Array): Promise<void> {
       // Write MVSX to temp file
-      const tempMvsxPath = join(tempDir, "temp.mvsx");
+      const tempMvsxPath = join(watchTempDir, "temp.mvsx");
       await utils.writeFile(tempMvsxPath, mvsxData);
 
       try {
@@ -276,7 +322,7 @@ export async function watchStory(
           "-o",
           tempMvsxPath,
           "-d",
-          tempDir,
+          watchTempDir,
         ]);
 
         if (!success) {
@@ -286,16 +332,16 @@ export async function watchStory(
         // Remove the temp MVSX file
         await utils.remove(tempMvsxPath);
 
-        console.error(`📦 Unpacked MVSX to: ${tempDir}`);
+        console.error(`📦 Unpacked MVSX to: ${watchTempDir}`);
 
         // Flatten assets directory - move all files from assets/ to root level
-        const assetsDir = join(tempDir, "assets");
+        const assetsDir = join(watchTempDir, "assets");
         try {
           if (await exists(assetsDir)) {
             for await (const entry of Deno.readDir(assetsDir)) {
               if (entry.isFile) {
                 const sourcePath = join(assetsDir, entry.name);
-                const destPath = join(tempDir, entry.name);
+                const destPath = join(watchTempDir, entry.name);
                 await Deno.rename(sourcePath, destPath);
                 console.error(`  📤 Moved ${entry.name} to root level`);
               }
@@ -309,7 +355,7 @@ export async function watchStory(
 
         // Debug: List files in temp directory
         try {
-          for await (const entry of Deno.readDir(tempDir)) {
+          for await (const entry of Deno.readDir(watchTempDir)) {
             console.error(
               `  📄 ${entry.name} (${entry.isFile ? "file" : "dir"})`,
             );
@@ -325,7 +371,7 @@ export async function watchStory(
     };
   }
 
-  const unpackMVSX = createUnpackMVSX(tempDir, denoUtils);
+  const unpackMVSX = createUnpackMVSX(watchTempDir, denoUtils);
 
   // Function to generate redirect HTML for direct MVS serving
   function generateDirectViewerHtml(title: string, hasAssets: boolean): string {
@@ -365,7 +411,7 @@ export async function watchStory(
       console.error("\n🔄 Rebuilding story...");
 
       // Parse the story structure
-      const story = await parseStoryFolder(folderPath);
+      const story = await parseStoryFolder(actualFolderPath);
 
       // Create StoryContainer with the parsed story
       const storyContainer = new StoryContainer(story);
@@ -383,7 +429,7 @@ export async function watchStory(
           assetsUnpacked = true;
         } else {
           // Only update the JSON file for fast reload
-          const tempMvsxPath = join(tempDir, "temp.mvsx");
+          const tempMvsxPath = join(watchTempDir, "temp.mvsx");
           await denoUtils.writeFile(tempMvsxPath, mvsData);
 
           const success = await denoUtils.runUnzip([
@@ -391,7 +437,7 @@ export async function watchStory(
             tempMvsxPath,
             "index.mvsj",
             "-d",
-            tempDir,
+            watchTempDir,
           ]);
 
           if (!success) {
@@ -405,7 +451,7 @@ export async function watchStory(
         // JSON format (no assets) - write JSON directly
         console.error("📄 Processing JSON format (no assets)");
 
-        const indexPath = join(tempDir, "index.mvsj");
+        const indexPath = join(watchTempDir, "index.mvsj");
         const jsonContent = JSON.stringify(mvsData, null, 2);
         await Deno.writeTextFile(indexPath, jsonContent);
         console.error("📝 Created index.mvsj from JSON");
@@ -445,7 +491,7 @@ export async function watchStory(
   await rebuildStory();
 
   // Set up file watcher
-  const watcher = Deno.watchFs(folderPath);
+  const watcher = Deno.watchFs(actualFolderPath);
   let watcherClosed = false;
 
   // Debounce rebuilds to avoid excessive rebuilding
@@ -514,7 +560,7 @@ export async function watchStory(
     if (useDirectServing) {
       if (url.pathname === "/story.mvsx") {
         // Rebuild story to get latest MVSX data
-        const story = await parseStoryFolder(folderPath);
+        const story = await parseStoryFolder(actualFolderPath);
         const storyContainer = new StoryContainer(story);
         const mvsData = await storyContainer.generate();
 
@@ -535,7 +581,7 @@ export async function watchStory(
 
       if (url.pathname === "/story.mvsj") {
         // Rebuild story to get latest MVSJ data
-        const story = await parseStoryFolder(folderPath);
+        const story = await parseStoryFolder(actualFolderPath);
         const storyContainer = new StoryContainer(story);
         const mvsData = await storyContainer.generate();
 
@@ -556,7 +602,7 @@ export async function watchStory(
 
       if (url.pathname === "/info") {
         // Provide story info
-        const story = await parseStoryFolder(folderPath);
+        const story = await parseStoryFolder(actualFolderPath);
         const storyContainer = new StoryContainer(story);
         const mvsData = await storyContainer.generate();
 
@@ -584,7 +630,7 @@ export async function watchStory(
     // Serve files from temp directory (MVSX unpacked files)
     if (url.pathname !== "/" && !url.pathname.includes("..")) {
       const fileName = url.pathname.substring(1); // Remove leading slash
-      const filePath = join(tempDir, fileName);
+      const filePath = join(watchTempDir, fileName);
 
       try {
         if (await exists(filePath)) {
@@ -621,7 +667,7 @@ export async function watchStory(
       console.error(`❌ File not found: ${filePath}`);
       try {
         console.error(`📁 Temp directory contents:`);
-        for await (const entry of Deno.readDir(tempDir)) {
+        for await (const entry of Deno.readDir(watchTempDir)) {
           console.error(`  📄 ${entry.name}`);
         }
       } catch (e) {
@@ -653,12 +699,23 @@ export async function watchStory(
     if (rebuildTimeout) {
       clearTimeout(rebuildTimeout);
     }
-    // Clean up temp directory
+    // Clean up watch temp directory
     try {
-      await Deno.remove(tempDir, { recursive: true });
-      console.error(`🗑️ Cleaned up temp directory: ${tempDir}`);
+      await Deno.remove(watchTempDir, { recursive: true });
+      console.error(`🗑️ Cleaned up temp directory: ${watchTempDir}`);
     } catch (error) {
       console.error(`Warning: Could not clean up temp directory: ${error}`);
+    }
+    // Clean up template temp directory if it exists
+    if (tempDir) {
+      try {
+        await Deno.remove(tempDir, { recursive: true });
+        console.error(`🗑️ Cleaned up template directory: ${tempDir}`);
+      } catch (error) {
+        console.error(
+          `Warning: Could not clean up template directory: ${error}`,
+        );
+      }
     }
   };
 

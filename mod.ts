@@ -24,7 +24,6 @@
 export { createStory } from "./src/commands/create.ts";
 export { buildStory } from "./src/commands/build.ts";
 export { watchStory } from "./src/commands/watch.ts";
-export { serveTemplate } from "./src/commands/serve.ts";
 
 // Re-export types from molviewstory-types
 export type { StoryContainer } from "@zachcp/molviewstory-types";

@@ -4,7 +4,6 @@ import { parseArgs } from "@std/cli";
 import { createStory } from "./src/commands/create.ts";
 import { buildStory } from "./src/commands/build.ts";
 import { watchStory } from "./src/commands/watch.ts";
-import { serveTemplate } from "./src/commands/serve.ts";
 
 const VERSION = "0.1.0";
 
@@ -126,15 +125,40 @@ async function main() {
 
         if (commandArgs[0] === "template") {
           // Watch template mode
-          const { cleanup } = await serveTemplate({ port });
+          const { cleanup } = await watchStory("template", {
+            port,
+            isTemplate: true,
+          });
+
+          // Set up cleanup on process termination
+          const signals = ["SIGINT", "SIGTERM"] as const;
+
+          for (const signal of signals) {
+            Deno.addSignalListener(signal, async () => {
+              console.log(`\n📡 Received ${signal}, cleaning up...`);
+              await cleanup();
+              Deno.exit(0);
+            });
+          }
         } else {
           // Watch folder mode
           const folderPath = commandArgs[0] as string;
           const { cleanup } = await watchStory(folderPath, { port });
+
+          // Set up cleanup on process termination
+          const signals = ["SIGINT", "SIGTERM"] as const;
+
+          for (const signal of signals) {
+            Deno.addSignalListener(signal, async () => {
+              console.log(`\n📡 Received ${signal}, cleaning up...`);
+              await cleanup();
+              Deno.exit(0);
+            });
+          }
         }
 
         // In production mode, the server runs indefinitely
-        // The cleanup function is available but not called here
+        // The cleanup function will be called on signal termination
         break;
       }
 

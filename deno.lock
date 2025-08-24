@@ -9,6 +9,7 @@
     "jsr:@std/path@1": "1.1.1",
     "jsr:@std/path@^1.1.1": "1.1.1",
     "jsr:@std/yaml@1": "1.0.9",
+    "jsr:@zachcp/molviewstory-types@0.2.0": "0.2.0",
     "npm:molstar@5.0.0-dev.8": "5.0.0-dev.8_react@19.1.1_react-dom@19.1.1__react@19.1.1"
   },
   "jsr": {

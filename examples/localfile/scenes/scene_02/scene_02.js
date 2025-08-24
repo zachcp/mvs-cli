@@ -14,7 +14,7 @@ structure
 // Add ligand if present
 structure
   .component({ selector: "ligand" })
-  .label({ text: "Local Structure" })
+  .label({ text: "Rapamycin" })
   .focus({})
   .representation({ type: "ball_and_stick" })
   .color({ color: "orange" });
