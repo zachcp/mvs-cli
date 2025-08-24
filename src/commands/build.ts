@@ -10,9 +10,12 @@ import {
   type StoryMetadata,
 } from "@zachcp/molviewstory-types";
 
+export type BuildFormat = "json" | "mvsx" | "mvstory";
+
 export async function buildStory(
   folderPath: string,
   outputFile?: string,
+  format?: BuildFormat,
 ): Promise<void> {
   console.error(`Building story from: ${folderPath}`);
 
@@ -33,30 +36,65 @@ export async function buildStory(
     // Create StoryContainer with the parsed story
     const storyContainer = new StoryContainer(story);
 
-    // Generate MVSX data (returns Uint8Array if assets present, otherwise JSON)
-    const mvsData = await storyContainer.generate();
+    // Generate data based on explicit format or auto-detect
+    let mvsData: any;
+    let actualFormat: string;
+
+    if (format) {
+      // Use explicit format with filename-based detection
+      let tempFilename: string;
+      switch (format) {
+        case "json":
+          tempFilename = "temp.json";
+          break;
+        case "mvsx":
+          tempFilename = "temp.mvsx";
+          break;
+        case "mvstory":
+          tempFilename = "temp.mvstory";
+          break;
+        default:
+          throw new Error(`Unsupported format: ${format}`);
+      }
+
+      const exported = await storyContainer.exportStory(tempFilename);
+      mvsData = exported.data;
+      actualFormat = format.toUpperCase();
+
+      // Handle special case where MVSX might fall back to other format if no assets
+      if (format === "mvsx" && !(mvsData instanceof Uint8Array)) {
+        console.error(
+          "⚠ Warning: No assets found, MVSX export returned JSON format",
+        );
+        actualFormat = "JSON (no assets for MVSX)";
+      }
+    } else {
+      // Auto-detect format (existing behavior)
+      mvsData = await storyContainer.generate();
+      actualFormat = mvsData instanceof Uint8Array ? "MVSX" : "JSON";
+    }
 
     // Output to stdout or file
     if (outputFile) {
       if (mvsData instanceof Uint8Array) {
-        // Write binary MVSX file
+        // Write binary file (MVSX)
         await Deno.writeFile(outputFile, mvsData);
         console.error(
-          `✓ MVSX file saved to: ${outputFile} (${mvsData.length} bytes)`,
+          `✓ ${actualFormat} file saved to: ${outputFile} (${mvsData.length} bytes)`,
         );
       } else {
-        // Write JSON file
-        const jsonOutput = JSON.stringify(mvsData, null, 2);
-        await Deno.writeTextFile(outputFile, jsonOutput);
-        console.error(`✓ JSON file saved to: ${outputFile}`);
+        // Write text file (JSON/MVStory)
+        const textOutput = JSON.stringify(mvsData, null, 2);
+        await Deno.writeTextFile(outputFile, textOutput);
+        console.error(`✓ ${actualFormat} file saved to: ${outputFile}`);
       }
     } else {
       if (mvsData instanceof Uint8Array) {
         // Cannot output binary to stdout, convert to base64
         const base64 = btoa(String.fromCharCode(...mvsData));
-        console.log(`MVSX_BASE64:${base64}`);
+        console.log(`${actualFormat}_BASE64:${base64}`);
       } else {
-        // Output JSON to stdout
+        // Output to stdout
         console.log(JSON.stringify(mvsData, null, 2));
       }
     }

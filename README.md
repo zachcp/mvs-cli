@@ -31,10 +31,11 @@ mvs --help
 ## Features
 
 - 🚀 **Create Story Structure**: Generate complete folder structure with 2 sample scenes
-- 📦 **Build StoryContainer**: Parse folder structure and output JSON StoryContainer
+- 📦 **Build StoryContainer**: Parse folder structure and output in multiple formats (JSON, MVSX, MVStory)
 - 🧬 **Molecular Structure Support**: Handles PDB, MOL2, SDF, CIF, and other formats
 - 📝 **YAML Configuration**: Human-readable YAML configs for stories and scenes
-- 📊 **Flexible Output**: Output to stdout or save to file
+- 📊 **Multiple Export Formats**: JSON, MVSX (binary with assets), and MVStory formats
+- 📤 **Flexible Output**: Output to stdout or save to file with format control
 - 🎯 **Template System**: Pre-configured templates with sensible defaults
 
 ## Usage
@@ -72,11 +73,24 @@ Output StoryContainer JSON to stdout:
 mvs build my-protein-story
 ```
 
-Save StoryContainer JSON to file:
+Save StoryContainer to file with format auto-detection:
 
 ```bash
 mvs build my-protein-story --output story.json
 mvs build my-protein-story -o story.json
+```
+
+Export with explicit format options:
+
+```bash
+# Force JSON format
+mvs build my-protein-story --format json -o story.json
+
+# Force MVSX format (binary with assets)
+mvs build my-protein-story --format mvsx -o story.mvsx
+
+# Force MVStory format
+mvs build my-protein-story --format mvstory -o story.mvstory
 ```
 
 ### Help and Version
@@ -86,9 +100,15 @@ mvs --help     # Show help
 mvs --version  # Show version
 ```
 
-## File Structure
+## File Structure & Export Formats
 
-The MVS CLI uses **YAML configuration files** for easy editing and **JSON output** for the final StoryContainer that can be consumed by MolViewPack.
+The MVS CLI uses **YAML configuration files** for easy editing and supports **multiple output formats** for the final StoryContainer that can be consumed by MolViewPack.
+
+### Export Formats
+
+- **JSON** (`.json`) - Human-readable StoryContainer format, default output
+- **MVSX** (`.mvsx`) - Binary format with embedded molecular assets (ZIP-based)  
+- **MVStory** (`.mvstory`) - MolViewPack story format for direct loading
 
 ### Story Configuration (`story.yaml`)
 
@@ -186,6 +206,22 @@ structures:
 
 ## Examples
 
+### Exported Example Files
+
+The repository includes pre-built example files in all supported formats:
+
+**Complex Example** (`examples/localfile/`) - *With molecular assets*:
+- **`examples/localfile.json`** - JSON format StoryContainer (50.9KB)
+- **`examples/localfile.mvsx`** - MVSX format with embedded assets (50.9KB) 
+- **`examples/localfile.mvstory`** - MVStory format for direct loading (50.9KB)
+
+**Simple Example** (`examples/simple/`) - *Configuration only*:
+- **`examples/simple.json`** - JSON format StoryContainer (631 bytes)
+- **`examples/simple.mvsx`** - MVSX format (631 bytes)
+- **`examples/simple.mvstory`** - MVStory format (631 bytes)
+
+These demonstrate the different export formats available and can be used for testing with MolViewPack viewers.
+
 ### Basic Workflow
 
 1. **Create a new story:**
@@ -213,7 +249,27 @@ structures:
 
 4. **Build the StoryContainer:**
    ```bash
+   # Export as JSON (default)
    mvs build . -o folding-story.json
+   
+   # Export as MVSX with embedded assets
+   mvs build . --format mvsx -o folding-story.mvsx
+   
+   # Export as MVStory for direct loading
+   mvs build . --format mvstory -o folding-story.mvstory
+   ```
+
+5. **Test with included examples:**
+   ```bash
+   # Export the complex example (with assets) in different formats
+   mvs build examples/localfile --format json -o my-complex.json
+   mvs build examples/localfile --format mvsx -o my-complex.mvsx  
+   mvs build examples/localfile --format mvstory -o my-complex.mvstory
+   
+   # Export the simple example (configuration only) 
+   mvs build examples/simple --format json -o my-simple.json
+   mvs build examples/simple --format mvsx -o my-simple.mvsx
+   mvs build examples/simple --format mvstory -o my-simple.mvstory
    ```
 
 ### Advanced Scene Configuration

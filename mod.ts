@@ -22,7 +22,7 @@
 
 // Re-export command functions for programmatic use
 export { createStory } from "./src/commands/create.ts";
-export { buildStory } from "./src/commands/build.ts";
+export { buildStory, type BuildFormat } from "./src/commands/build.ts";
 export { watchStory } from "./src/commands/watch.ts";
 export { serveTemplate } from "./src/commands/serve.ts";
 
